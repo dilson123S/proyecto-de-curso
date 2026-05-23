@@ -1,0 +1,189 @@
+---
+description: Spring Boot + Java 25 standards for reservatio-backend
+alwaysApply: true
+---
+
+# Spring Boot — reservatio-backend
+
+## Project context
+
+| Item | Value |
+|------|--------|
+| Module | `reservatio-backend` |
+| GroupId | `com.dilson.rg` |
+| Base package | `com.dilson.rg.reservatio_backend` |
+| Java | 25 |
+| Spring Boot | 4.0.6 |
+| Build | Maven (`pom.xml`, `mvnw`) |
+| DB | PostgreSQL (runtime) |
+| API docs | springdoc-openapi 3.0.2 |
+
+### Current layout
+
+```
+reservatio-backend/
+├── pom.xml
+├── mvnw / mvnw.cmd
+├── src/main/java/com/dilson/rg/reservatio_backend/
+│   └── ReservatioBackendApplication.java
+├── src/main/resources/
+│   └── application.properties
+└── src/test/java/com/dilson/rg/reservatio_backend/
+    └── ReservatioBackendApplicationTests.java
+```
+
+### Target package structure (use when adding code)
+
+Place new code under `com.dilson.rg.reservatio_backend`:
+
+```
+com.dilson.rg.reservatio_backend/
+├── ReservatioBackendApplication.java
+├── config/           # @Configuration, security, OpenAPI beans
+├── controller/       # @RestController — HTTP only, no business logic
+├── service/          # @Service — business rules and orchestration
+├── repository/       # Spring Data JPA interfaces
+├── entity/           # @Entity JPA models (persistence layer)
+├── dto/              # Java records for API request/response
+├── mapper/           # Entity ↔ DTO mapping (manual or MapStruct)
+└── exception/        # @ControllerAdvice, custom exceptions, ProblemDetail
+```
+
+Do not put business logic in controllers or entities exposed directly as API responses.
+
+---
+
+## Language and naming
+
+- **All** class, method, field, enum, and record component names in **English**.
+- Packages: lowercase; keep `reservatio_backend` as the existing root package.
+- Classes: `PascalCase` (`BookingService`, `UserController`).
+- Methods/fields: `camelCase` (`findById`, `createdAt`).
+- Constants: `UPPER_SNAKE_CASE`.
+- REST paths: plural nouns, kebab-case (`/api/v1/bookings/{id}`).
+
+---
+
+## Java 25 practices
+
+- Prefer **immutability**: `record` for DTOs and value objects; `final` fields where entities allow.
+- Use **pattern matching** and **switch expressions** when they simplify branching (e.g. status enums).
+- Prefer **sealed types** for closed domain hierarchies when useful.
+- Use **`Optional`** only as a return type from repositories/services — never in fields, parameters, or JSON.
+- Use **`var`** only when the type is obvious from the right-hand side.
+- Avoid null returns from public APIs; validate inputs early (`Objects.requireNonNull`, Bean Validation).
+- Do not use raw types or unchecked casts without `@SuppressWarnings` justification.
+
+---
+
+## DTOs — Java records only
+
+- All API request/response types in `dto/` must be **`public record`** types.
+- Name records by role: `CreateBookingRequest`, `BookingResponse`, `BookingSummary`.
+- Validate input records with Jakarta Validation (`@NotNull`, `@Size`, etc.) on components.
+- Keep records **flat**; nest with other records, not mutable classes.
+- Do not expose JPA `@Entity` classes from controllers — map to/from records in service or mapper layer.
+
+Example:
+
+```java
+public record CreateBookingRequest(
+    @NotNull Long roomId,
+    @NotNull @Future LocalDateTime startAt,
+    @NotNull @Future LocalDateTime endAt
+) {}
+```
+
+---
+
+## Javadoc (mandatory for public API)
+
+Every **public** class, interface, enum, record, and **public/protected** method must have up-to-date Javadoc:
+
+- Summary sentence in third person or imperative ("Returns…", "Creates…").
+- `@param`, `@return`, `@throws` when applicable.
+- Do not document obvious accessors on records (document the record itself).
+
+```java
+/**
+ * Creates a booking for the given room and time range.
+ *
+ * @param request validated booking data
+ * @return the created booking representation
+ * @throws RoomNotAvailableException if the room is already booked
+ */
+public BookingResponse createBooking(CreateBookingRequest request);
+```
+
+---
+
+## Spring Boot layers
+
+### Controllers
+
+- `@RestController` + `@RequestMapping("/api/v1/...")`.
+- Delegate to services; return `ResponseEntity<T>` when status codes vary.
+- Use `@Valid` on request body records.
+- Document endpoints with OpenAPI annotations (`@Operation`, `@ApiResponse`) for springdoc.
+
+### Services
+
+- `@Service`, constructor injection only (no `@Autowired` on fields).
+- `@Transactional` on write operations at service level, read-only for queries.
+- Throw domain exceptions; let `@ControllerAdvice` map to HTTP.
+
+### Repositories
+
+- Spring Data JPA interfaces extending `JpaRepository<Entity, Id>`.
+- Method names follow Spring Data conventions (`findByEmailAndActiveTrue`).
+- No web or DTO types in repositories.
+
+### Entities
+
+- `@Entity`, explicit table/column names if needed.
+- Use `Instant` or `LocalDateTime` for timestamps; `BigDecimal` for money.
+- Lazy associations by default; avoid `EAGER` unless justified.
+
+### Configuration
+
+- Externalize config in `application.properties` or profile-specific files.
+- Use `@ConfigurationProperties` for grouped settings.
+- Never commit secrets; use env vars or local overrides.
+
+---
+
+## Error handling
+
+- Use **`ProblemDetail`** (RFC 7807) or a consistent error record in `@ControllerAdvice`.
+- Map known exceptions to 4xx; unexpected to 500 without leaking stack traces to clients.
+- Log errors with context at appropriate levels.
+
+---
+
+## Testing
+
+- Slice tests: `@WebMvcTest` for controllers, `@DataJpaTest` for repositories.
+- `@SpringBootTest` only for integration flows that need full context.
+- Use Testcontainers for PostgreSQL integration tests when persistence behavior matters.
+
+---
+
+## Dependencies in use (align new code with stack)
+
+- `spring-boot-starter-webmvc`
+- `spring-boot-starter-data-jpa`
+- `postgresql`
+- `springdoc-openapi-starter-webmvc-ui`
+
+Do not add duplicate libraries without team agreement.
+
+---
+
+## Checklist before finishing a change
+
+- [ ] Names in English; DTOs are records in `dto/`
+- [ ] Javadoc on all new/changed public members
+- [ ] Controller → Service → Repository; entities not exposed on API
+- [ ] Validation on input DTOs; transactional boundaries in services
+- [ ] OpenAPI annotations on new endpoints
+- [ ] Tests updated or added for behavior changes
